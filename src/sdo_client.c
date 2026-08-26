@@ -231,8 +231,7 @@ int Sdo_BlockDownload(uint16_t idx, uint8_t sub, const uint8_t *data, uint32_t l
 	if (rc != 0) {
 		return rc;
 	}
-	if ((resp[0] & 0xE0) != 0xA0 || (resp[0] & 1) != 1 ||
-	    resp[1] != req[1] || resp[2] != req[2] || resp[3] != req[3]) {
+	if ((resp[0] & 0xE0) != 0xA0 || resp[1] != req[1] || resp[2] != req[2] || resp[3] != req[3]) {
 		return -4; /* 期望 0xA4 且地址匹配 */
 	}
 
@@ -273,6 +272,12 @@ int Sdo_BlockDownload(uint16_t idx, uint8_t sub, const uint8_t *data, uint32_t l
 			if (!ComMaster_WaitSdoResponse(resp, 5000)) {
 				sdo_abort(0x05040000);
 				return -1;
+			}
+			if ((resp[0] & 0xE0) == 0x80) { /* 数据阶段收到 server abort */
+				s_last_abort = (uint32_t)resp[4] | ((uint32_t)resp[5] << 8) |
+					       ((uint32_t)resp[6] << 16) | ((uint32_t)resp[7] << 24);
+				sdo_abort(0x05040000);
+				return -2;
 			}
 			if ((resp[0] & 0xE0) != 0xA0 || (resp[0] & 3) != 2) {
 				return -4;
