@@ -112,6 +112,14 @@ static LRESULT CALLBACK main_wndproc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM 
 			SendMessageW(g_hTabDlg[TAB_MONITOR], msg, wParam, lParam);
 		}
 		return 0;
+	case WM_APP_UPG_PROGRESS:
+	case WM_APP_UPG_LOG:
+	case WM_APP_UPG_DONE:
+		/* 升级 worker 发到主窗口; 转发升级 tab (LOG 的堆串由 tab 释放) */
+		if (g_hTabDlg[TAB_UPGRADE]) {
+			SendMessageW(g_hTabDlg[TAB_UPGRADE], msg, wParam, lParam);
+		}
+		return 0;
 	case WM_SIZE:
 		main_on_size(LOWORD(lParam), HIWORD(lParam));
 		return 0;

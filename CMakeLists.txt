@@ -13,6 +13,8 @@ set(SOURCES
     src/monitor_tab.c
     src/od_tab.c
     src/upgrade_tab.c
+    src/fw_image.c
+    src/fw_upgrade.c
     src/pcan_loader.c
     src/canopen_master.c
     src/sdo_client.c
