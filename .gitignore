@@ -1,0 +1,14 @@
+# ZCode agent local state
+.zcode/
+.superpowers/
+
+# Build directories (presets: mingw=build, vs=out)
+build/
+out/
+
+# Build artifacts
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
