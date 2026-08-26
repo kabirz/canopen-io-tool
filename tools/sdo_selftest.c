@@ -13,6 +13,7 @@
 #include "pcan_loader.h"
 #include "canopen_master.h"
 #include "sdo_client.h"
+#include "fw_image.h"
 
 /* canopen_master 引用的全局 (无 UI, PostMessage 到 NULL 静默失败) */
 HINSTANCE g_hInst;
@@ -68,6 +69,21 @@ int main(int argc, char **argv)
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--upgrade") && i + 1 < argc) {
 			upgrade_img = argv[++i];
+		} else if (!strcmp(argv[i], "--checkimg") && i + 1 < argc) {
+			/* 只做镜像头校验, 不碰 CAN */
+			wchar_t wpath[MAX_PATH];
+			uint8_t *img = NULL;
+			uint32_t len = 0;
+			char err[128];
+
+			MultiByteToWideChar(CP_UTF8, 0, argv[++i], -1, wpath, MAX_PATH);
+			if (FwImage_Load(wpath, &img, &len, err, sizeof(err))) {
+				printf("[PASS] 镜像有效: %u 字节\n", len);
+				free(img);
+				return 0;
+			}
+			printf("[FAIL] 镜像无效: %s\n", err);
+			return 1;
 		} else {
 			node = (uint8_t)strtoul(argv[i], NULL, 0);
 		}

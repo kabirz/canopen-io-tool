@@ -60,6 +60,7 @@ if(CANOPEN_IO_TOOL_SELFTEST)
         src/pcan_loader.c
         src/canopen_master.c
         src/sdo_client.c
+        src/fw_image.c
     )
     target_compile_definitions(canopen-io-selftest PRIVATE _CRT_SECURE_NO_WARNINGS)
     if(MSVC)
