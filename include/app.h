@@ -21,6 +21,9 @@
 extern HINSTANCE g_hInst;
 extern HWND g_hMain;
 
+/* 固件升级进行中标志, 其他 tab 据此禁用手动 SDO (upgrade_tab 置位/清零) */
+extern volatile LONG g_upgActive;
+
 /* 公共日志: 状态栏临时显示, 内部临界区线程安全 */
 void AppLog_Printf(const wchar_t *fmt, ...);
 

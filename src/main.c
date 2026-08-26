@@ -17,6 +17,8 @@
 
 HINSTANCE g_hInst;
 HWND g_hMain;
+/* 固件升级进行中标志, 其他 tab 据此禁用手动 SDO */
+volatile LONG g_upgActive = 0;
 static HWND g_hTab;
 static HWND g_hTabDlg[3];
 static HWND g_hStatus;
@@ -104,6 +106,12 @@ static LRESULT CALLBACK main_wndproc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM 
 		}
 		return 0;
 	}
+	case WM_APP_IO_CHANGED:
+		/* RX 线程发到主窗口; 转发监控 tab (心跳到达立即刷新状态区) */
+		if (g_hTabDlg[TAB_MONITOR]) {
+			SendMessageW(g_hTabDlg[TAB_MONITOR], msg, wParam, lParam);
+		}
+		return 0;
 	case WM_SIZE:
 		main_on_size(LOWORD(lParam), HIWORD(lParam));
 		return 0;
