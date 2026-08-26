@@ -15,6 +15,7 @@ set(SOURCES
     src/upgrade_tab.c
     src/pcan_loader.c
     src/canopen_master.c
+    src/sdo_client.c
 )
 
 if(WIN32)
