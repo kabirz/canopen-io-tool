@@ -13,6 +13,7 @@ set(SOURCES
     src/monitor_tab.c
     src/od_tab.c
     src/upgrade_tab.c
+    src/pcan_loader.c
 )
 
 if(WIN32)
