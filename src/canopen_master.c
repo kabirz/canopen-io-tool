@@ -76,7 +76,7 @@ static DWORD WINAPI rx_thread(void *arg)
 			uint32_t id = msg.id & 0x7FF;
 
 			if (msg.msgtype == 0) { /* 仅标准帧 */
-				if (id == 0x580U + g_node) {
+				if (id == 0x580U + g_node && msg.len >= 8) {
 					memcpy(g_sdoRx, msg.data, 8);
 					SetEvent(g_sdoEvent);
 				} else if (id == 0x700U + g_node && msg.len >= 1) {

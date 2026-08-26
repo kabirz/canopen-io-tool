@@ -67,7 +67,7 @@ void UiLog_Printf(HWND hLog, const wchar_t *fmt, ...)
 	SYSTEMTIME st;
 
 	va_start(ap, fmt);
-	_vsnwprintf(line, 512, fmt, ap);
+	vswprintf(line, 512, fmt, ap);
 	va_end(ap);
 
 	GetLocalTime(&st);

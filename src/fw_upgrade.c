@@ -23,7 +23,7 @@ static void post_log(const wchar_t *fmt, ...)
 	va_list ap;
 
 	va_start(ap, fmt);
-	_vsnwprintf(buf, 512, fmt, ap);
+	vswprintf(buf, 512, fmt, ap);
 	va_end(ap);
 
 	size_t n = wcslen(buf);
@@ -103,17 +103,26 @@ void FwUpgrade_RunThread(FwUpgradeJob *job)
 	}
 	post_progress(96, STAGE_VERIFY);
 
-	/* 5. 版本校验: 上线后读 0x100A, 与旧版本不同或曾离线即成功 */
+	/* 5. 版本校验: 上线后读 0x100A, 版本变化才算成功 */
 	Sleep(1000);
 	if (Sdo_ReadString(0x100A, 0, new_ver, sizeof(new_ver)) == 0) {
-		if (saw_offline || strcmp(old_ver, new_ver) != 0) {
+		if (strcmp(old_ver, new_ver) != 0 ||
+		    (old_ver[0] == '\0' && saw_offline)) {
+			/* 版本变化, 或旧版本未知但设备确实离线重启过 -> 成功 */
 			MultiByteToWideChar(CP_UTF8, 0, old_ver, -1, wold, 64);
 			MultiByteToWideChar(CP_UTF8, 0, new_ver, -1, wnew, 64);
 			post_log(L"升级成功: %s → %s", wold, wnew);
 			post_progress(100, STAGE_VERIFY);
 			goto done_ok;
+		} else if (saw_offline) {
+			post_log(L"设备已重启但版本未变化: 可能被 MCUboot 回滚 (镜像签名/密钥不符)");
+			post_progress(100, STAGE_VERIFY);
+			goto done;   /* DONE 0 */
+		} else {
+			post_log(L"版本未变化且未见设备离线, 升级未生效");
+			post_progress(100, STAGE_VERIFY);
+			goto done;
 		}
-		post_log(L"版本未变化, 设备可能回滚 (镜像签名不符?)");
 	} else {
 		post_log(L"升级后读取版本失败");
 	}

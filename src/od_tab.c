@@ -182,6 +182,7 @@ static void on_dblclk(HWND hWnd)
 	wchar_t vs[128];
 
 	if (g_upgActive) {   /* 固件升级中: 禁止手动 SDO */
+		UiLog_Printf(g_o.hLog, L"固件升级进行中, SDO 操作已暂停");
 		return;
 	}
 	if (!ComMaster_IsConnected()) {
@@ -258,6 +259,7 @@ static void on_manual_read(HWND hWnd)
 	int rc;
 
 	if (g_upgActive) {   /* 固件升级中: 禁止手动 SDO */
+		UiLog_Printf(g_o.hLog, L"固件升级进行中, SDO 操作已暂停");
 		return;
 	}
 	if (!ComMaster_IsConnected()) {
@@ -292,6 +294,7 @@ static void on_manual_write(HWND hWnd)
 	int rc;
 
 	if (g_upgActive) {   /* 固件升级中: 禁止手动 SDO */
+		UiLog_Printf(g_o.hLog, L"固件升级进行中, SDO 操作已暂停");
 		return;
 	}
 	if (!ComMaster_IsConnected()) {

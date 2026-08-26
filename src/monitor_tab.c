@@ -188,6 +188,7 @@ static void on_version(void)
 	int rc;
 
 	if (g_upgActive) {   /* 固件升级中: 禁止手动 SDO */
+		UiLog_Printf(g_m.hLog, L"固件升级进行中, SDO 操作已暂停");
 		return;
 	}
 	if (!ComMaster_IsConnected()) {
@@ -208,6 +209,14 @@ static void on_version(void)
 
 static void on_nmt(uint8_t cmd, const wchar_t *name)
 {
+	if (!ComMaster_IsConnected()) {
+		UiLog_Printf(g_m.hLog, L"未连接");
+		return;
+	}
+	if (g_upgActive) {   /* 固件升级中: NMT 会打断设备下载流程 */
+		UiLog_Printf(g_m.hLog, L"固件升级进行中, 忽略 NMT 命令");
+		return;
+	}
 	ComMaster_SendNmt(cmd);
 	UiLog_Printf(g_m.hLog, L"NMT %s 已发送 (0x%02X)", name, (unsigned)cmd);
 }
@@ -219,6 +228,7 @@ static void on_do_click(int idx)
 	uint16_t bits;
 
 	if (g_upgActive) {   /* 固件升级中: 禁止手动 RPDO */
+		UiLog_Printf(g_m.hLog, L"固件升级进行中, SDO 操作已暂停");
 		return;
 	}
 	if (!ComMaster_IsConnected()) {
@@ -244,6 +254,10 @@ static void on_connect(HWND hWnd)
 	int node, chsel, bsel;
 
 	if (ComMaster_IsConnected()) {
+		if (g_upgActive) {   /* 断开会中止升级 worker 的 SDO 传输 */
+			UiLog_Printf(g_m.hLog, L"固件升级进行中, 不可断开");
+			return;
+		}
 		ComMaster_Disconnect();
 		KillTimer(hWnd, IDC_MON_TIMER);
 		SetWindowTextW(g_m.hConnect, L"连接");
