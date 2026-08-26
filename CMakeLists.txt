@@ -51,3 +51,18 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     APP_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     APP_VERSION_PATCH=${PROJECT_VERSION_PATCH}
 )
+
+# 协议自测控制台程序 (真机 bring-up 用): 复用协议三模块, 无 UI
+option(CANOPEN_IO_TOOL_SELFTEST "Build canopen-io-selftest console tool" OFF)
+if(CANOPEN_IO_TOOL_SELFTEST)
+    add_executable(canopen-io-selftest
+        tools/sdo_selftest.c
+        src/pcan_loader.c
+        src/canopen_master.c
+        src/sdo_client.c
+    )
+    target_compile_definitions(canopen-io-selftest PRIVATE _CRT_SECURE_NO_WARNINGS)
+    if(MSVC)
+        target_compile_options(canopen-io-selftest PRIVATE /utf-8 /W4)
+    endif()
+endif()
