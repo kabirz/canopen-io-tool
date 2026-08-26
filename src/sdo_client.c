@@ -46,22 +46,44 @@ static void sdo_abort(uint32_t code)
 	(void)ComMaster_SendFrame(0x600U + ComMaster_NodeId(), a, 8);
 }
 
-/* 请求-响应: 返回 0 / -1 超时 / -2 abort(resp 内容已解析) / -4 协议错 */
+/* 请求-响应: 返回 0 / -1 超时 / -2 abort(resp 内容已解析) / -4 协议错.
+ * 应答地址校验仅对应答携带 index/sub 的命令族生效 (init 0x2X/0x4X);
+ * 分段请求 (0x6X) 与块结束 (0xCX) 的应答不带地址, 跳过校验. */
 static int sdo_transact(const uint8_t req[8], uint8_t resp[8], uint32_t timeout_ms)
 {
+	uint32_t deadline = GetTickCount() + timeout_ms;
+	uint8_t cmd_fam = req[0] & 0xE0;
+	bool addr_check = (cmd_fam == 0x20 || cmd_fam == 0x40);
+
 	s_last_abort = 0;
 	if (!ComMaster_SendFrame(0x600U + ComMaster_NodeId(), req, 8)) {
 		return -1;
 	}
-	if (!ComMaster_WaitSdoResponse(resp, timeout_ms)) {
-		return -1;
+	for (;;) {
+		uint32_t left = deadline - GetTickCount();
+
+		if (left > timeout_ms) {
+			left = 0; /* tick 回绕保护: 差值大于原超时即视为到点 */
+		}
+		if (!ComMaster_WaitSdoResponse(resp, left ? left : 1)) {
+			return -1;
+		}
+		if ((resp[0] & 0xE0) == 0x80) { /* server abort */
+			s_last_abort = (uint32_t)resp[4] | ((uint32_t)resp[5] << 8) |
+				       ((uint32_t)resp[6] << 16) | ((uint32_t)resp[7] << 24);
+			/* abort 帧的地址在 byte1-3: 与请求不符视为陈旧 abort, 丢弃 */
+			if (!addr_check ||
+			    (resp[1] == req[1] && resp[2] == req[2] && resp[3] == req[3])) {
+				return -2;
+			}
+			continue;
+		}
+		if (!addr_check ||
+		    (resp[1] == req[1] && resp[2] == req[2] && resp[3] == req[3])) {
+			return 0;
+		}
+		/* 地址不匹配的应答 = 上次请求的迟到残留, 丢弃 */
 	}
-	if ((resp[0] & 0xE0) == 0x80) { /* server abort */
-		s_last_abort = (uint32_t)resp[4] | ((uint32_t)resp[5] << 8) |
-			       ((uint32_t)resp[6] << 16) | ((uint32_t)resp[7] << 24);
-		return -2;
-	}
-	return 0;
 }
 
 /* ===== expedited 读写 ===== */
@@ -175,24 +197,31 @@ int Sdo_ReadString(uint16_t idx, uint8_t sub, char *buf, size_t bufsz)
 	}
 
 	size_t pos = 0;
-	uint8_t toggle = 0;
+	uint8_t toggle = 0; /* 位值 0/1, 请求时左移到 bit4, 应答取 bit4 比较 */
 
 	for (;;) {
 		memset(req, 0, sizeof(req));
-		req[0] = (uint8_t)(0x60U | toggle);
+		req[0] = (uint8_t)(0x60U | (toggle << 4));
 		req[1] = (uint8_t)idx;
 		req[2] = (uint8_t)(idx >> 8);
 		req[3] = sub;
 
 		rc = sdo_transact(req, resp, 1000);
 		if (rc != 0) {
+			/* 分段传输中途失败必须 abort, 否则服务端卡在传输态,
+			 * 1s 超时后会主动发 0x05040000 污染后续操作 */
+			sdo_abort(0x08000000);
 			return rc;
 		}
-		if ((resp[0] & 0xE0) != 0x00 ||
+		/* 分段上传应答: 接受 0x00 与 0x20 两种 scs 家族 (CANopenNode 实发
+		 * 0x00, CiA 301 文本为 0x20; python-canopen 同样两者兼容) */
+		if ((resp[0] & 0xE0) > 0x20 ||
 		    ((resp[0] >> 4) & 1) != toggle) {
-			return -4; /* 期望分段响应且 toggle 匹配 */
+			sdo_abort(0x08000000);
+			return -4;
 		}
-		uint32_t n = ((uint32_t)resp[0] >> 1) & 7;
+		/* n = 不含数据的字节数, 实际数据 7-n */
+		uint32_t n = 7U - (((uint32_t)resp[0] >> 1) & 7U);
 
 		for (uint32_t i = 0; i < n && pos + 1 < bufsz; i++) {
 			buf[pos++] = (char)resp[1 + i];
@@ -201,7 +230,7 @@ int Sdo_ReadString(uint16_t idx, uint8_t sub, char *buf, size_t bufsz)
 		if (resp[0] & 0x01) {
 			return 0; /* 最后一帧 */
 		}
-		toggle ^= 0x10;
+		toggle ^= 1;
 	}
 }
 
@@ -214,6 +243,10 @@ int Sdo_BlockDownload(uint16_t idx, uint8_t sub, const uint8_t *data, uint32_t l
 
 	if (!data || len == 0) {
 		return -3;
+	}
+
+	/* 丢弃超时残留的陈旧应答 (上次操作的迟到帧), 避免污染块协议握手 */
+	while (ComMaster_WaitSdoResponse(resp, 0)) {
 	}
 
 	/* 初始化: 0xC6 = INITIATE(0xC0) | CRC_SUPPORTED(0x04) | SIZE(0x02) */
