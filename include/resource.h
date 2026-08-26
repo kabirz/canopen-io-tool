@@ -39,6 +39,7 @@
 #define IDC_OD_READ         2005
 #define IDC_OD_WRITE        2006
 #define IDC_OD_LOG          2007
+#define IDC_OD_READALL      2008  /* 一键读取全部预设对象 */
 
 /* ===== 固件升级 tab (3xxx) ===== */
 #define IDC_UPG_PATH        3001  /* 镜像路径 */

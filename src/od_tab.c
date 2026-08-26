@@ -12,9 +12,10 @@
 
 /* 预设对象表: kind 决定读写方式与展示 */
 enum od_kind { K_U16, K_U32, K_STR, K_TRIG };
-static const struct {
+struct od_preset {
 	uint16_t idx; uint8_t sub; const wchar_t *name; enum od_kind kind;
-} g_od[] = {
+};
+static const struct od_preset g_od[] = {
 	{0x1000, 0, L"设备类型",           K_U32},
 	{0x1008, 0, L"设备名称 (1008)",    K_STR},
 	{0x1009, 0, L"硬件版本 (1009)",    K_STR},
@@ -165,8 +166,9 @@ static void create_controls(HWND hWnd)
 	g_o.hVal = UiEdit(hWnd, L"", 610, 56, 272, 20, IDC_OD_VAL, FALSE);
 	UiButton(hWnd, L"读取", IDC_OD_READ, 586, 90, 134, 26);
 	UiButton(hWnd, L"写入", IDC_OD_WRITE, 728, 90, 150, 26);
+	UiButton(hWnd, L"一键读取预设表", IDC_OD_READALL, 586, 120, 292, 22);
 	UiLabel(hWnd, L"Index/Sub/值 均按十六进制 (如 2004 / 1 / 1)",
-		584, 124, 300, 14, 0);
+		584, 146, 300, 12, 0);
 
 	/* 日志 (576,166,314,312) */
 	g_o.hLog = UiLog(hWnd, IDC_OD_LOG, 576, 166, 314, 312);
@@ -175,11 +177,83 @@ static void create_controls(HWND hWnd)
 /* ===== 事件处理 ===== */
 
 /* 双击预设行: 按对象类型读 / 写 1 触发 */
+/* 单行读取 (K_STR/K_U16/K_U32; K_TRIG 不适用): 回填 ListView 值列并记日志,
+ * 返回 SDO 结果码. 双击读取与一键读取共用. */
+static int od_read_row(int sel)
+{
+	const struct od_preset *p = &g_od[sel];
+	int rc;
+	wchar_t vs[128];
+
+	if (p->kind == K_STR) {
+		char buf[128];
+
+		rc = Sdo_ReadString(p->idx, p->sub, buf, sizeof(buf));
+		if (rc == 0) {
+			MultiByteToWideChar(CP_UTF8, 0, buf, -1, vs, 128);
+			ListView_SetItemText(g_o.hList, sel, 2, vs);
+			UiLog_Printf(g_o.hLog, L"读 %04X:%u %s = \"%s\"",
+				     (unsigned)p->idx, (unsigned)p->sub,
+				     p->name, vs);
+		} else {
+			log_sdo_fail(L"读", p->idx, p->sub, rc);
+		}
+		return rc;
+	}
+
+	uint32_t val = 0;
+
+	if (p->kind == K_U16) {
+		uint16_t v16 = 0;
+
+		rc = Sdo_ReadU16(p->idx, p->sub, &v16);
+		val = v16;
+	} else {
+		rc = Sdo_ReadU32(p->idx, p->sub, &val);
+	}
+	if (rc == 0) {
+		format_value(p->idx, val, vs, 128);
+		ListView_SetItemText(g_o.hList, sel, 2, vs);
+		UiLog_Printf(g_o.hLog, L"读 %04X:%u %s = %s",
+			     (unsigned)p->idx, (unsigned)p->sub, p->name, vs);
+	} else {
+		log_sdo_fail(L"读", p->idx, p->sub, rc);
+	}
+	return rc;
+}
+
+/* 一键读取: 遍历全部预设行 (触发类跳过), 汇总成败 */
+static void on_read_all(HWND hWnd)
+{
+	int ok = 0, fail = 0, skip = 0;
+
+	(void)hWnd;
+	if (g_upgActive) {
+		UiLog_Printf(g_o.hLog, L"固件升级进行中, SDO 操作已暂停");
+		return;
+	}
+	if (!ComMaster_IsConnected()) {
+		UiLog_Printf(g_o.hLog, L"未连接");
+		return;
+	}
+	for (int i = 0; i < OD_COUNT; i++) {
+		if (g_od[i].kind == K_TRIG) {
+			skip++;
+			continue;
+		}
+		if (od_read_row(i) == 0) {
+			ok++;
+		} else {
+			fail++;
+		}
+	}
+	UiLog_Printf(g_o.hLog, L"一键读取完成: %d 成功 / %d 失败 / %d 跳过 (触发类)",
+		     ok, fail, skip);
+}
+
 static void on_dblclk(HWND hWnd)
 {
 	int sel, rc;
-	uint32_t val = 0;
-	wchar_t vs[128];
 
 	if (g_upgActive) {   /* 固件升级中: 禁止手动 SDO */
 		UiLog_Printf(g_o.hLog, L"固件升级进行中, SDO 操作已暂停");
@@ -194,24 +268,9 @@ static void on_dblclk(HWND hWnd)
 		return;
 	}
 
-	switch (g_od[sel].kind) {
-	case K_STR: {
-		char buf[128];
-		rc = Sdo_ReadString(g_od[sel].idx, g_od[sel].sub, buf,
-				    sizeof(buf));
-		if (rc == 0) {
-			MultiByteToWideChar(CP_UTF8, 0, buf, -1, vs, 128);
-			ListView_SetItemText(g_o.hList, sel, 2, vs);
-			UiLog_Printf(g_o.hLog, L"读 %04X:%u %s = \"%s\"",
-				     (unsigned)g_od[sel].idx,
-				     (unsigned)g_od[sel].sub, g_od[sel].name, vs);
-		} else {
-			log_sdo_fail(L"读", g_od[sel].idx, g_od[sel].sub, rc);
-		}
-		return;
-	}
-	case K_TRIG: {
+	if (g_od[sel].kind == K_TRIG) {
 		wchar_t m[128];
+
 		swprintf(m, 128, L"将写入 1 触发设备 %s, 继续?", g_od[sel].name);
 		if (MessageBoxW(hWnd, m, L"触发确认",
 				MB_YESNO | MB_ICONQUESTION) != IDYES) {
@@ -227,27 +286,7 @@ static void on_dblclk(HWND hWnd)
 		}
 		return;
 	}
-	case K_U16: {
-		uint16_t v16 = 0;
-		rc = Sdo_ReadU16(g_od[sel].idx, g_od[sel].sub, &v16);
-		val = v16;
-		break;
-	}
-	default: {   /* K_U32 */
-		rc = Sdo_ReadU32(g_od[sel].idx, g_od[sel].sub, &val);
-		break;
-	}
-	}
-
-	if (rc == 0) {
-		format_value(g_od[sel].idx, val, vs, 128);
-		ListView_SetItemText(g_o.hList, sel, 2, vs);
-		UiLog_Printf(g_o.hLog, L"读 %04X:%u %s = %s",
-			     (unsigned)g_od[sel].idx, (unsigned)g_od[sel].sub,
-			     g_od[sel].name, vs);
-	} else {
-		log_sdo_fail(L"读", g_od[sel].idx, g_od[sel].sub, rc);
-	}
+	od_read_row(sel);
 }
 
 /* 手动读: 解析 Index/Sub (十六进制) → Sdo_ReadU32 → 回填值框 */
@@ -350,6 +389,7 @@ static LRESULT CALLBACK od_wndproc(HWND hWnd, UINT msg, WPARAM wParam,
 		}
 		switch (id) {
 		case IDC_OD_READ:  on_manual_read(hWnd); break;
+		case IDC_OD_READALL: on_read_all(hWnd); break;
 		case IDC_OD_WRITE: on_manual_write(hWnd); break;
 		default: break;
 		}

@@ -386,7 +386,8 @@ static LRESULT CALLBACK mon_wndproc(HWND hWnd, UINT msg, WPARAM wParam,
 		g_m.brGreen = CreateSolidBrush(RGB(0, 200, 0));
 		g_m.brGray = CreateSolidBrush(RGB(160, 160, 160));
 		g_m.brRed = CreateSolidBrush(RGB(220, 40, 40));
-		UiLog_Printf(g_m.hLog, L"就绪. 请\"扫描\"通道后选择并连接设备");
+		UiLog_Printf(g_m.hLog, L"就绪. 已自动扫描通道, 选择后连接设备");
+		on_scan();   /* 打开窗口即自动扫描一次 */
 		return 0;
 	case WM_COMMAND: {
 		int id = (int)LOWORD(wParam);
