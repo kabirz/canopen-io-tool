@@ -73,7 +73,8 @@ static void on_browse(HWND hWnd)
 	memset(&ofn, 0, sizeof(ofn));
 	ofn.lStructSize = sizeof(ofn);
 	ofn.hwndOwner = hWnd;
-	ofn.lpstrFilter = L"固件镜像 (*.bin)\0*.bin\0所有文件\0*.*\0";
+	ofn.lpstrFilter = L"MCUboot 签名镜像 (*.signed.bin)\0*.signed.bin\0"
+			  L"固件镜像 (*.bin)\0*.bin\0所有文件\0*.*\0";
 	ofn.lpstrFile = path;
 	ofn.nMaxFile = MAX_PATH;
 	ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;

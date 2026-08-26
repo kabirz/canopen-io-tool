@@ -41,13 +41,22 @@ static bool validate_header(const uint8_t *data, uint32_t len,
 		return false;
 	}
 	if (rd32(data) != FW_IMG_MAGIC) {
-		set_err(err, errsz, "magic 不匹配, 非 MCUboot 镜像");
+		set_err(err, errsz,
+			"非 MCUboot 镜像 (magic 不符)。\n"
+			"请选择 sysbuild 产物中的 zephyr.signed.bin\n"
+			"(未签名的 zephyr.bin 不能用于升级)");
 		return false;
 	}
 
 	uint16_t hdrlen = rd16(data + 8);
-	if (hdrlen < 8 || hdrlen > 64) {
-		set_err(err, errsz, "镜像头长度无效 (需 8..64)");
+	/* 对齐参考仓真机验证版: 下限 32 + 4 字节对齐, 不设上限
+	 * (Zephyr sysbuild 产物实测 hdrlen=512) */
+	if (hdrlen < 32 || (hdrlen & 0x3)) {
+		char msg[128];
+
+		snprintf(msg, sizeof(msg),
+			 "镜像头长度无效 (%u, 需 >=32 且 4 字节对齐)", hdrlen);
+		set_err(err, errsz, msg);
 		return false;
 	}
 
@@ -68,7 +77,10 @@ static bool validate_header(const uint8_t *data, uint32_t len,
 		return false;
 	}
 	if (rd16(data + tlv_off) != FW_TLV_INFO_MAGIC) {
-		set_err(err, errsz, "TLV 信息区 magic 不匹配, 镜像可能损坏");
+		set_err(err, errsz,
+			"镜像缺少 TLV 签名信息区。\n"
+			"请选择 sysbuild 产物中的 zephyr.signed.bin\n"
+			"(未签名的 zephyr.bin 不能用于升级)");
 		return false;
 	}
 	return true;

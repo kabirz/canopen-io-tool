@@ -115,7 +115,10 @@ void FwUpgrade_RunThread(FwUpgradeJob *job)
 			post_progress(100, STAGE_VERIFY);
 			goto done_ok;
 		} else if (saw_offline) {
-			post_log(L"设备已重启但版本未变化: 可能被 MCUboot 回滚 (镜像签名/密钥不符)");
+			MultiByteToWideChar(CP_UTF8, 0, new_ver, -1, wnew, 64);
+			post_log(L"设备已重启, 版本未变化 (%s): 同版本重刷属正常; "
+				 L"若刷的是新版本则可能被 MCUboot 回滚 (签名/密钥不符)",
+				 wnew);
 			post_progress(100, STAGE_VERIFY);
 			goto done;   /* DONE 0 */
 		} else {
